@@ -322,9 +322,9 @@
             },
             "stop_duration": {
               "type": "IntParameter",
-              "low": 83,
-              "high": 113,
-              "default": 98,
+              "low": 88,
+              "high": 118,
+              "default": 103,
               "optimize": true
             },
             "trade_limit": {
