@@ -187,7 +187,7 @@
             "period": {
               "type": "IntParameter",
               "low": 0,
-              "high": 0,
+              "high": 100,
               "default": 0,
               "optimize": true
             },
@@ -252,7 +252,7 @@
             "cooldown_lookback": {
               "type": "IntParameter",
               "low": 0,
-              "high": 0,
+              "high": 100,
               "default": 0,
               "optimize": true
             },
@@ -266,7 +266,7 @@
             "low_profit_trade_limit": {
               "type": "IntParameter",
               "low": 0,
-              "high": 0,
+              "high": 100,
               "default": 0,
               "optimize": true
             },

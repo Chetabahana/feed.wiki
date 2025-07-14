@@ -15,22 +15,22 @@
     },
     "buy": {
       "buy_additional_indicator": "MACD, TTM",
-      "buy_fast_dema": "13",
-      "buy_fib_level": "0.382",
-      "buy_rsi": 38,
+      "buy_fast_dema": "8",
+      "buy_fib_level": "0.786",
+      "buy_rsi": 35,
       "buy_slow_ema": "89",
-      "buy_stoch_osc": 17,
-      "buy_swing_period": 12,
-      "period": 0,
-      "smoothD": 4,
-      "smoothK": 4
+      "buy_stoch_osc": 7,
+      "buy_swing_period": 56,
+      "period": 39,
+      "smoothD": 0,
+      "smoothK": 13
     },
     "sell": {
-      "sell_additional_indicator": "MACD, TTM",
-      "sell_fib_level": "0.236",
-      "sell_rsi": 117,
-      "sell_rsi_threshold": 111,
-      "sell_stoch_osc": 16
+      "sell_additional_indicator": "MACD",
+      "sell_fib_level": "0.618",
+      "sell_rsi": 116,
+      "sell_rsi_threshold": 123,
+      "sell_stoch_osc": 17
     },
     "protection": {
       "cooldown_lookback": 0,
@@ -44,12 +44,12 @@
       "use_stop_protection": false
     },
     "roi": {
-      "0": 0.04,
-      "4": 0.023,
-      "9": 0.007,
-      "12": 0
+      "0": 0.063,
+      "7": 0.026,
+      "16": 0.012,
+      "30": 0
     }
   },
   "ft_stratparam_v": 1,
-  "export_time": "2025-07-14 04:35:34.102097+00:00"
+  "export_time": "2025-07-14 07:02:14.880606+00:00"
 }
