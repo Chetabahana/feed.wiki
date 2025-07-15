@@ -7,8 +7,6 @@
   "print_all": true,
   "max_generated_candidates": 100,
   "max_parallel_backtest": 8,
-  "built_in": ["DefaultHyperOptLoss", "ShortTradeDurHyperOptLoss", "OnlyProfitHyperOptLoss", "SharpeHyperOptLoss", "SharpeHyperOptLossDaily", "SortinoHyperOptLoss", "SortinoHyperOptLossDaily", "CalmarHyperOptLoss", "ProfitDrawDownHyperOptLoss", "MultiMetricHyperOptLoss", "MaxDrawDownHyperOptLoss", "MaxDrawDownRelativeHyperOptLoss", "MaxDrawDownPerPairHyperOptLoss"],
-  "custom_built": ["CombinedDrawDownProfitHyperOptLoss", "ComprehensiveTradeOptimizationLoss", "TradeDurDrawDownCombinedHyperOptLoss", "DefaultSpaceCombinedHyperOptLoss", "MaxDrawDownRelativeHyperOptLossWithTradePenalty", "ProfitDrawDownHyperOptLossWithTradePenalty", "ROISpaceCombinedHyperOptLoss", "SellSpaceCombinedHyperOptLoss", "SharpeSortinoCombinedHyperOptLoss", "SharpeSortinoProfitDrawdownHyperOptLoss", "TradesSpaceCombinedHyperOptLoss"],
   "pipelines": [
     {
       "id": 1,
@@ -40,17 +38,17 @@
     {
       "id": 4,
       "description": "Optimize buy (use the last 30 days for robust results)",
-      "days": 5,
-      "epochs": 11,
+      "days": 15,
+      "epochs": 2000,
       "parallel_jobs": 4,
-      "spaces": ["buy"],
-      "hyperopt_loss": "SharpeHyperOptLoss"
+      "spaces": ["buy roi"],
+      "hyperopt_loss": "MaxDrawDownRelativeHyperOptLoss"
     },
     {
       "id": 5,
       "description": "Optimize buy (use the last 30 days for robust results)",
-      "days": 5,
-      "epochs": 11,
+      "days": 15,
+      "epochs": 3000,
       "parallel_jobs": 4,
       "spaces": ["buy"],
       "hyperopt_loss": "SharpeHyperOptLossDaily"
@@ -58,64 +56,64 @@
     {
       "id": 6,
       "description": "Optimize buy (use the last 30 days for robust results)",
-      "days": 5,
-      "epochs": 11,
+      "days": 15,
+      "epochs": 2000,
       "parallel_jobs": 4,
-      "spaces": ["buy"],
+      "spaces": ["sell roi"],
       "hyperopt_loss": "SortinoHyperOptLoss"
     },
     {
       "id": 7,
       "description": "Optimize buy (use the last 30 days for robust results)",
-      "days": 5,
-      "epochs": 11,
+      "days": 15,
+      "epochs": 3000,
       "parallel_jobs": 4,
-      "spaces": ["buy"],
+      "spaces": ["sell"],
       "hyperopt_loss": "SortinoHyperOptLossDaily"
     },
     {
       "id": 8,
       "description": "Optimize buy (use the last 30 days for robust results)",
-      "days": 5,
-      "epochs": 11,
+      "days": 15,
+      "epochs": 1000,
       "parallel_jobs": 4,
-      "spaces": ["buy"],
+      "spaces": ["trailing protection trade"],
       "hyperopt_loss": "DefaultSpaceCombinedHyperOptLoss"
     },
     {
       "id": 9,
       "description": "Optimize buy (use the last 30 days for robust results)",
-      "days": 5,
-      "epochs": 11,
+      "days": 15,
+      "epochs": 2000,
       "parallel_jobs": 4,
-      "spaces": ["buy"],
+      "spaces": ["trailing trade"],
       "hyperopt_loss": "ProfitDrawDownHyperOptLoss"
     },
     {
       "id": 10,
       "description": "Optimize buy (use the last 30 days for robust results)",
-      "days": 5,
-      "epochs": 11,
+      "days": 15,
+      "epochs": 3000,
       "parallel_jobs": 4,
-      "spaces": ["buy"],
+      "spaces": ["trailing"],
       "hyperopt_loss": "MultiMetricHyperOptLoss"
     },
     {
       "id": 11,
       "description": "Optimize buy (use the last 30 days for robust results)",
-      "days": 5,
-      "epochs": 11,
+      "days": 15,
+      "epochs": 2000,
       "parallel_jobs": 4,
-      "spaces": ["buy"],
+      "spaces": ["protection trade"],
       "hyperopt_loss": "OnlyProfitHyperOptLoss"
     },
     {
       "id": 12,
       "description": "Optimize buy (use the last 30 days for robust results)",
-      "days": 5,
-      "epochs": 11,
+      "days": 15,
+      "epochs": 3000,
       "parallel_jobs": 4,
-      "spaces": ["buy"],
+      "spaces": ["protection"],
       "hyperopt_loss": "MaxDrawDownRelativeHyperOptLoss"
     },
     {
