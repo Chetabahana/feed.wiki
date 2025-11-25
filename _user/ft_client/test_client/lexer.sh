@@ -9,6 +9,6 @@ if [[ ! -d /tmp/wiki/_user ]]; then
   rm -rf /tmp/wiki/* /tmp/dummy/.git && mv -f /tmp/dummy/* /tmp/wiki/
 fi
   
-rm -rf /tmp/wiki/_user && mv -f user_data /tmp/wiki/_user
 find /tmp/wiki/_user/strategies -mindepth 1 -type d -exec rm -rf {} +
-cd /tmp/wiki && git add . && git commit --allow-empty -m "update params" && git push
+rm -rf /tmp/wiki/_user/ft_client && mv -f user_data/ft_client /tmp/wiki/_user/
+cd /tmp/wiki/ft_client && git add . && git commit --allow-empty -m "update params" && git push

@@ -4,29 +4,31 @@
 # Ref: https://www.freqtrade.io/
 # Ref: https://strat.ninja/ranking.php
 #
-hr='------------------------------------------------------------------------------------'
+hr='----------------------------------------------------------------------------------'
 FEE=0.003322
-[[ -z "${SCORE+x}" ]] && SCORE=100
+TIMEFRAMES='15m 1h'
+
 STRATEGY=user_data/strategies/fibbo.json
 HYPEROPT_PARAM=user_data/strategies/hyperopt_params.json
+CONFIG=user_data/config_examples/config_basic.example.json
 EDGEFILE=user_data/config_examples/config_edge.example.json
-CONFIG=user_data/config_examples/config_exchange.example.json
 PAIRFILE=user_data/config_examples/config_pairlist.example.json
 HYPERFILE=user_data/config_examples/config_hyperopt.example.json
+EXCHANGE_FILE=user_data/config_examples/config_exchange.example.json
 HYPERPY=venv/lib/python3.11/site-packages/freqtrade/optimize/hyperopt_tools.py
 
-# Define the backtesting duration (in days)
-BACKTESTING_DURATION=2  # Adjust as per your strategy
+# Define the starting point of backtesting duration (in months)
+BACKTESTING_DURATION=2  # In weeks. Adjust as per your strategy
 
 # Today's date in the required format (YYYYMMDD)
 TODAY=$(date -u +%Y%m%d)
 YESTERDAY=$(date -u -d "yesterday" +%Y%m%d)
 
 # 30 days ago in the required format
-EARLIEST_DATE=$(date -u -d "13 days ago" +%Y%m%d)
+EARLIEST_DATE=$(date -u -d "3 weeks ago" +%Y%m%d)
 
 # Backtesting start date in the required format (earliest_date + sliding window)
-BACKTESTING_START=$(date -u -d "$EARLIEST_DATE + $BACKTESTING_DURATION days" +%Y%m%d)
+BACKTESTING_START=$(date -u -d "$EARLIEST_DATE + $BACKTESTING_DURATION weeks" +%Y%m%d)
 
 # Time range for downloading data
 TD="$EARLIEST_DATE-$TODAY"
@@ -35,12 +37,52 @@ TD="$EARLIEST_DATE-$TODAY"
 TB="$BACKTESTING_START-$TODAY"
 
 # Print the timeranges
-echo "Download Timerange: $TD"
-echo "Backtesting Timerange: $TB"
+cat $CONFIG > user_data/config.json
 
-#echo -e "\n$hr\nTEST ENVIRONMENT\n$hr"
+# ENVIRONMENT
 export PATH="venv/bin:$PATH"
-#printenv
+export PYTHONPATH="user_data/strategies:user_data/freqaimodels:$PYTHONPATH"
+
+if [[ "$GITHUB_JOB" == "lexering" ]]; then
+  gh variable set JOB --body "${GITHUB_JOB}"
+      
+  # Read FreqAI models into an array
+  mapfile -t MODELS < <(freqtrade list-freqaimodels --one-column | grep -v -E '^\s*$|INFO|matplotlib')
+  CURRENT="${FREQAI_MODEL}"
+
+  if [[ "$CURRENT" == "false" ]]; then
+    # Set CURRENT to first model
+    export FREQAI_MODEL="${MODELS[0]}"
+    export FREQAI_NEXT="${MODELS[1]}"
+    export SCORE=100
+  else
+    # Find index of CURRENT in list
+    index=-1
+    for i in "${!MODELS[@]}"; do
+      if [[ "${MODELS[$i]}" == "$CURRENT" ]]; then
+        index=$i
+        break
+      fi
+    done
+
+    if [[ $index -lt 0 ]]; then
+      echo "Current model '$CURRENT' not found in list!"
+      exit 1
+    fi
+
+    # If not last element → NEXT = next model
+    if (( index < ${#MODELS[@]} - 1 )); then
+      export FREQAI_NEXT="${MODELS[$((index + 1))]}"
+    else
+      # Last model → NEXT = false
+      export FREQAI_NEXT="false"
+    fi
+  fi
+
+  # Print results
+  echo "FREQAI_MODEL=${FREQAI_MODEL}"
+  echo "FREQAI_NEXT=${FREQAI_NEXT}"
+fi
 
 hyperopt() {
 
@@ -68,18 +110,21 @@ hyperopt() {
           --arg ref "$DEFAULT_BRANCH" \
           --arg score "$SCORE" \
           --arg epochs "$epochs" \
+          --arg freqai "$FREQAI_MODEL" \
           '{ref: $ref, inputs: {
            matrix_json: (
              {
                score: $score,
                run_id: $runId,
                epochs: $epochs,
+               freqai: $freqai,
                hyperopts: $hyperopts
              } | @json
            )
          }}')" \
        "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/matrix.yml/dispatches"
-      epochs=$((epochs * 3))
+      gh variable list | grep -q "HYPEROPT" && HYPEROPT=$(gh variable get HYPEROPT)
+      epochs=$((epochs * 2))
     fi
 
     # Disable protections if 'all' or 'protection' is in the spaces
@@ -92,17 +137,18 @@ hyperopt() {
         prot="enable"
     fi
 
-    echo -e "\n$hr\nID: $id 👉 Running ${HYPEROPT:-$loss}\nSpaces: $spaces | Days: $days | Epochs: $epochs | Protection: $prot\n$hr"
-    freqtrade hyperopt --timerange ${start_date}-${end_date} --hyperopt-loss ${HYPEROPT:-$loss} -j 4 \
-      --spaces ${spaces} --ignore-missing-spaces --epochs ${epochs} --fee=$FEE \
-      ${enable_protections} --analyze-per-epoch --random-state ${id} \
-      --logfile /dev/null > /dev/null 2>&1 #--print-json
+    echo -e "\n$hr\nID: $id 👉 Running ${HYPEROPT:-$loss} | Days: $days | Epochs: $epochs\nSpaces: $spaces | FreqAImodel: $FREQAI_MODEL\n$hr"
+    freqtrade hyperopt --timerange ${start_date}-${end_date} --hyperopt-loss ${HYPEROPT:-$loss} --freqaimodel $FREQAI_MODEL \
+      --spaces ${spaces} --ignore-missing-spaces --epochs ${epochs} --fee=$FEE -j 4 \
+      --random-state ${id} ${enable_protections} \
+      --logfile /dev/null > /dev/null 2>&1 
+      #--print-json
     freqtrade hyperopt-list
 
-    echo -e "\n$hr\nRERUN BACKTEST\n$hr"
+    echo -e "\n$hr\nRERUN BACKTEST with $FREQAI_MODEL\n$hr"
     freqtrade backtesting --help
     #rm -rf user_data/backtest_results/*
-    freqtrade backtesting --fee=$FEE --timerange="$TB" --enable-protections
+    freqtrade backtesting --freqaimodel $FREQAI_MODEL --fee=$FEE --timerange="$TB" --enable-protections
   
     calculate_score
     NEW_SCORE=$SCORE
@@ -116,10 +162,19 @@ hyperopt() {
         -H "X-GitHub-Api-Version: 2022-11-28" \
         -d "$(jq -n '{name:"PARAMS_JSON", value:$value}' --arg value "$(cat "$STRATEGY")")" \
          https://api.github.com/repos/$( [[ "$GITHUB_JOB" == "lexering" ]] && echo "$TARGET_REPOSITORY" || echo "$GITHUB_REPOSITORY" )/actions/variables/PARAMS_JSON
-      gh variable set HYPEROPT --body "${HYPEROPT:-$loss}" && gh variable set SCORE --body "${NEW_SCORE}" && gh variable set JOB --body "${GITHUB_JOB}"
+      gh variable set FREQAIMODEL --body "${FREQAI_MODEL}" && gh variable set HYPEROPT --body "${HYPEROPT:-$loss}" && gh variable set SCORE --body "${NEW_SCORE}" && gh variable set JOB --body "${GITHUB_JOB}"
+      if [[ "$GITHUB_JOB" != "lexering" ]]; then
+        gh workflow run "main.yml" --raw-field "FREQAI_MODEL=$FREQAI_MODEL"
+      else
+        if [[ "$FREQAI_NEXT" != "false" ]]; then gh workflow run "main.yml" --raw-field "FREQAI_MODEL=$FREQAI_NEXT"; fi      
+      fi
     elif (( $(echo "$NEW_SCORE < $OLD_SCORE" | bc -l) )); then
-      if [[ "$GITHUB_JOB" == "lexering" ]] && [[ "$(gh variable get JOB)" != "lexering" ]]; then 
-        gh workflow run "main.yml"
+      if [[ "$GITHUB_JOB" == "lexering" ]]; then
+        if [[ "$(gh variable get JOB)" != "lexering" ]]; then
+          gh workflow run "main.yml" --raw-field "FREQAI_MODEL=$FREQAI_MODEL"
+        else
+          if [[ "$FREQAI_NEXT" != "false" ]]; then gh workflow run "main.yml" --raw-field "FREQAI_MODEL=$FREQAI_NEXT"; fi
+        fi
       fi
     fi
   done
@@ -143,9 +198,9 @@ calculate_score() {
     return 1
   fi
 
-  local json_data=$(jq ".strategy_comparison[] | select(.key==\"fibbo\")" "$json_file")
+  local json_data=$(jq ".strategy_comparison[] | select(.key==\"Fibbo\")" "$json_file")
   if [[ -z "$json_data" ]]; then
-    echo "No data found for key: fibbo"
+    echo "No data found for key: Fibbo"
     return 1
   else
     echo "$json_data" | jq .
@@ -233,7 +288,7 @@ calculate_score() {
   SCORE=$(printf "%.2f" "$SCORE")
 
   echo ""
-  echo "📈 Strategy Summary for 'fibbo'"
+  echo "📈 Strategy Summary for 'Fibbo'"
   echo "---------------------------------"
   echo "🧮 SCORE: $SCORE"
   echo "💰 Total Profit: $profit_total_pct%"
@@ -261,11 +316,21 @@ calculate_score() {
 
 }
 
-if [[ "$1" == "listing" ]]; then
+if [[ "$1" != "hyperopt" ]]; then
 
   echo -e "\n$hr\nLIST EXCHANGES\n$hr"
   freqtrade list-exchanges --help
   freqtrade list-exchanges
+
+  echo -e "\n$hr\nLIST MARKETS\n$hr"
+  freqtrade list-markets --help
+  freqtrade list-markets
+
+  echo -e "\n$hr\nSTRATEGIES\n$hr"
+  freqtrade list-strategies --help
+  freqtrade list-strategies
+  #freqtrade list-strategies --recursive-strategy-search
+  #freqtrade strategy-updater
 
   #freqtrade show-trades
   #freqtrade convert-db 
@@ -276,34 +341,93 @@ if [[ "$1" == "listing" ]]; then
   freqtrade test-pairlist --help
   #freqtrade test-pairlist --one-column --print-json
 
+  if [[ "$GITHUB_JOB" == "lexering" ]]; then
+    echo -e "\n$hr\nTEST CCXT\n$hr"
+    python user_data/ft_client/test_client/test_client.py
+
+    echo -e "\n$hr\nAI TRADES with $FREQAI_MODEL\n$hr"
+    freqtrade trade --help && echo "Starting freqtrade trade..."
+    nohup freqtrade trade --dry-run --freqaimodel $FREQAI_MODEL --fee=$FEE > freqtrade.log 2>&1 &
+    echo $! > freqtrade_pid.txt
+
+    # Open descriptor to log stream
+    exec 3< <(tail -f freqtrade.log)
+
+    inside_pairs_block=false
+    full_pairs_line=""
+
+    while read -r LOGLINE <&3; do
+      echo "$LOGLINE"
+
+      # Detect the start of pair whitelist
+      if [[ "$LOGLINE" == *"Whitelist with"* && "$LOGLINE" == *"pairs:"* ]]; then
+        inside_pairs_block=true
+        full_pairs_line="$LOGLINE"
+        # Check if closing bracket already present
+        if [[ "$LOGLINE" == *"]" ]]; then
+          inside_pairs_block=false
+        fi
+        continue
+      fi
+
+      # Collect remaining lines if pair list is split
+      if $inside_pairs_block; then
+        full_pairs_line+="$LOGLINE"
+        if [[ "$LOGLINE" == *"]" ]]; then
+          inside_pairs_block=false
+        fi
+      fi
+
+      # Stop if Freqtrade has entered RUNNING state
+      if [[ "$LOGLINE" == *"state='RUNNING'"* ]]; then
+        echo "Stopping freqtrade trade..."
+        PID=$(cat freqtrade_pid.txt)
+        kill -SIGTERM $PID
+        echo "freqtrade trade stopped."
+        break
+      fi
+    done
+
+    # Extract the JSON from the full_pairs_line
+    pairs=$(echo "$full_pairs_line" | sed -n "s/.*pairs: \(\[.*\]\).*/\1/p" | tr -d '\n' | sed "s/'/\"/g")
+
+    # Validate and update config
+    if [[ -z "$pairs" ]]; then
+      echo "❌ No pairs found in the log. Last line was:"
+      echo "$full_pairs_line"
+    else
+      jq --argjson pairs "$pairs" '.exchange.pair_whitelist = $pairs' "$EXCHANGE_FILE" > config.tmp && mv config.tmp "$EXCHANGE_FILE"
+      echo "✅ Updated pair whitelist in $EXCHANGE_FILE"
+      gh variable set PAIRS --body "$pairs"
+    fi
+
+    echo -e "\n$hr\nDOWNLOAD PAIRS\n$hr"
+    freqtrade download-data --help
+    freqtrade download-data --timeframes $TIMEFRAMES --timerange="$(date -u -d "3 months ago" +%Y%m%d)-$(date -u +%Y%m%d)" --verbose
+  fi
+
 else
-#elif [[ "${RERUN_RUNNER}" != "true" ]]; then
-
-  echo -e "\n$hr\nTEST CCXT\n$hr"
-  python user_data/ft_client/test_client/test_client.py
-
-  echo -e "\n$hr\nSTRATEGIES\n$hr"
-  freqtrade list-strategies --help
-  freqtrade list-strategies
-  #freqtrade list-strategies --recursive-strategy-search
-  #freqtrade strategy-updater
 
   echo -e "\n$hr\nLIST DATA\n$hr"
+  echo "Download Timerange: $TD"
+  echo "Backtesting Timerange: $TB"
   freqtrade list-data --help
   freqtrade list-data
 
   #echo -e "\n$hr\nSHOW EDGE\n$hr"
   #freqtrade edge --help
+  pairs=$(gh variable get PAIRS)
   #jq --slurpfile new_edge $EDGEFILE '.edge = $new_edge[0].edge' $CONFIG > config.json
-  #freqtrade edge --fee=$FEE
+  jq '.pairlists = [{"method": "StaticPairList"}]' $PAIRFILE > tmp.json && mv tmp.json $PAIRFILE
+  jq --argjson pairs "$pairs" '.exchange.pair_whitelist = $pairs' "$EXCHANGE_FILE" > config.tmp && mv config.tmp "$EXCHANGE_FILE"
 
   if [[ "$SCORE" == "100" ]]; then
-    echo -e "\n$hr\nRUN BACKTEST\n$hr"
+    echo -e "\n$hr\nRUN BACKTEST with $FREQAI_MODEL\n$hr"
     freqtrade backtesting --help
     cat $STRATEGY > /tmp/store.json
     #rm -rf user_data/backtest_results/*
     #freqtrade backtesting --fee=$FEE --timerange="$TB"
-    freqtrade backtesting --fee=$FEE --timerange="$TB" --enable-protections
+    freqtrade backtesting --freqaimodel $FREQAI_MODEL --fee=$FEE --timerange="$TB" --enable-protections
 
     # Scoring breakdown:
     # Winrate: 25 pts
@@ -312,18 +436,18 @@ else
     # Drawdown ratio: 20 pts
     # Trade count bonus (capped): 5 pts
     calculate_score
-    gh variable set JOB --body "${GITHUB_JOB}"
   fi
   
   OLD_SCORE=$SCORE
-  if [[ "$OLD_SCORE" != "100" ]]; then
-    gh variable set SCORE --body "${SCORE}"
-  else
-    [[ "$GITHUB_JOB" == "lexering" ]] && gh workflow run "main.yml"
-    exit 1
+  if [[ "$GITHUB_JOB" == "lexering" ]]; then
+    if [[ "$OLD_SCORE" == "100" ]]; then
+      gh workflow run "main.yml"
+    else
+      gh variable set SCORE --body "${SCORE}"
+    fi
   fi
 
-  echo -e "\n$hr\nRUN HYPEROPT\n$hr"
+  echo -e "\n$hr\nRUN HYPEROPT with $FREQAI_MODEL\n$hr"
   #Ref: https://www.freqtrade.io/en/stable/hyperopt
   freqtrade hyperopt --help
   hyperopt $ID
@@ -333,33 +457,8 @@ else
   #freqtrade lookahead-analysis
   #freqtrade recursive-analysis
   #freqtrade backtesting-analysis --timerange="$TB" --indicator-list all
-  jq --slurpfile new_pairlists $PAIRFILE '.pairlists = $new_pairlists[0].pairlists' $CONFIG > config.json
+  #jq --slurpfile new_pairlists $PAIRFILE '.pairlists = $new_pairlists[0].pairlists' $CONFIG > config.json
   
-  echo -e "\n$hr\nAI MODELS\n$hr"
-  freqtrade list-freqaimodels --help
-  #freqtrade list-freqaimodels
-
-#else
-
-  echo -e "\n$hr\nAI TRADES\n$hr"
-  freqtrade trade --help
-
-  echo "Starting freqtrade trade..."
-  #freqtrade trade --freqaimodel LightGBMRegressor
-  nohup freqtrade trade --dry-run --fee=$FEE > freqtrade.log 2>&1 &
-  echo $! > freqtrade_pid.txt
-  tail -f freqtrade.log | while read LOGLINE
-  do
-    echo "$LOGLINE"
-    if [[ "${LOGLINE}" == *"state='RUNNING'"* ]]; then
-      echo "Stopping freqtrade trade..."
-      PID=$(cat freqtrade_pid.txt)
-      kill -SIGTERM $PID
-      echo "freqtrade trade stopped."
-      break
-    fi
-  done  
-
   #echo -e "\n$hr\nPLOT DATAFRAME\n$hr"
   #freqtrade plot-dataframe
   #freqtrade plot-profit --timerange="$TB"
